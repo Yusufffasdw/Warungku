@@ -1,6 +1,6 @@
-# Ayam Kremez Mbak Indar — Aplikasi Kasir (POS)
+# Lamongan Barokah — Aplikasi Kasir (POS)
 
-Aplikasi kasir (Point of Sale) berbasis **PWA** untuk UMKM **Ayam Kremez Mbak Indar** (ayam bakar & ayam goreng). Dirancang untuk **tablet** (landscape & portrait), tetap bisa dipakai di HP dan laptop. Berjalan **offline penuh** dan tidak perlu server/database.
+Aplikasi kasir (Point of Sale) berbasis **PWA** untuk UMKM **Lamongan Barokah** (ayam bakar & ayam goreng). Dirancang untuk **tablet** (landscape & portrait), tetap bisa dipakai di HP dan laptop. Berjalan **offline penuh** dan tidak perlu server/database.
 
 > Tugas Mata Kuliah Rekayasa Perangkat Lunak (RPL): Software untuk UMKM
 

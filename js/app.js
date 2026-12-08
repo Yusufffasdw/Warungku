@@ -77,7 +77,7 @@ const Alerts = {
   paint() {
     const b = document.querySelector('[data-go=orders] .rail-badge');
     if (b) { b.textContent = this.newCount; b.classList.toggle('hidden', !this.newCount); }
-    document.title = (this.newCount ? `(${this.newCount}) ` : '') + 'Kasir — ' + (DB.settings().store_name || 'Ayam Kremez');
+    document.title = (this.newCount ? `(${this.newCount}) ` : '') + 'Kasir — ' + (DB.settings().store_name || 'Lamongan Barokah');
   },
 };
 
@@ -92,7 +92,7 @@ async function render() {
   if (!user.active) {
     root.innerHTML = `<div class="login"><div class="login-panel" style="grid-column:1/-1"><div class="login-box" style="text-align:center">
       <div style="font-size:48px">⏳</div><h2>Akun belum aktif</h2>
-      <p class="muted">Akun <b>${esc(user.email)}</b> menunggu persetujuan owner. Minta Mbak Indar mengaktifkan akun ini di menu Pengaturan.</p>
+      <p class="muted">Akun <b>${esc(user.email)}</b> menunggu persetujuan owner. Minta owner warung mengaktifkan akun ini di menu Pengaturan.</p>
       <button class="btn btn-outline btn-block" id="lo">${icon('logout')} Keluar</button></div></div></div>`;
     root.querySelector('#lo').onclick = () => Auth.logout();
     return;
@@ -236,7 +236,7 @@ const LoginScreen = {
     return `
     <div class="login">
       <div class="login-hero">
-        <div class="row" style="gap:12px"><div class="rail-logo" style="margin:0;background:rgba(255,255,255,.18);box-shadow:none">${icon('logo')}</div><b style="font-size:20px">Ayam Kremez Mbak Indar</b></div>
+        <div class="row" style="gap:12px"><div class="rail-logo" style="margin:0;background:rgba(255,255,255,.18);box-shadow:none">${icon('logo')}</div><b style="font-size:20px">Lamongan Barokah</b></div>
         <div>
           <h2>Ayam bakar & ayam goreng, kasirnya cepat.</h2>
           <p>Pesanan dari QR meja langsung masuk, stok ayam terhitung otomatis, bayar tunai atau QRIS.</p>
@@ -250,7 +250,7 @@ const LoginScreen = {
       <div class="login-panel">
         <form class="login-box" id="lf" novalidate>
           <div>
-            <h2 style="font-size:26px;font-weight:900;line-height:1.2">Masuk Ayam Kremez Mbak Indar</h2>
+            <h2 style="font-size:26px;font-weight:900;line-height:1.2">Masuk Lamongan Barokah</h2>
             <p class="muted">Gunakan email & password akun kasir/owner</p>
           </div>
           <div class="field"><label for="le">Email</label>

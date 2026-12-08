@@ -1,9 +1,19 @@
 # Database (Supabase)
 
-Project: `qqthpckefdtmvkauboiv` · PostgreSQL 17 · region ap-northeast-1
+Project: `yymrgvwqnwuoeknwuaun` · PostgreSQL 17 · region ap-northeast-1
+(dibangun dari nol via `supabase/db-baru/01-skema.sql` — lihat
+[`docs/DB-BARU-DARI-NOL.md`](../docs/DB-BARU-DARI-NOL.md))
 
-The live database is the source of truth. It was built with these migrations
-(Supabase Dashboard → Database → Migrations):
+> Pindah ke project Supabase baru:
+> - Punya akses DB lama ini → [`docs/MIGRASI-SUPABASE-BARU.md`](../docs/MIGRASI-SUPABASE-BARU.md)
+>   + script `tools/migrate-supabase-to-new.ps1` (semua data ikut).
+> - Clone tanpa akses DB lama → bangun dari nol mengikuti
+>   [`docs/DB-BARU-DARI-NOL.md`](../docs/DB-BARU-DARI-NOL.md) +
+>   skema `supabase/db-baru/01-skema.sql`.
+
+The live database is the source of truth. The **original** project this app was
+cloned from (`qqthpckefdtmvkauboiv`, no access available) had been built with these
+migrations (historical reference for the schema in `db-baru/01-skema.sql`):
 
 1. `menu_and_qr_order_functions`
 2. `staff_functions`
@@ -30,6 +40,42 @@ The live database is the source of truth. It was built with these migrations
 | `orders`, `order_items` | Orders (price & cost snapshotted for accurate reports) |
 | `stock_movements` | Manual stock adjustment audit trail |
 | `expenses` | Expenses (kasir can add, owner edits/deletes) |
+
+## Buat akun staf pertama (via Supabase)
+
+Akun pertama (Owner) tidak bisa dibuat dari aplikasi — halaman *Tambah Akun Staf*
+di Pengaturan hanya muncul untuk Owner yang sudah login. Buat lewat Supabase:
+
+### Cara 1 — Script admin (direkomendasikan)
+
+Butuh `service_role` key (rahasia — jangan di-commit), dari Dashboard →
+Settings → API. Script membuat user terkonfirmasi di Auth Admin API, lalu
+men-upsert baris `profiles`-nya (`role` + `active = true`):
+
+```powershell
+$env:SUPABASE_SERVICE_ROLE_KEY = "<service_role key>"
+node tools/create-supabase-staff.mjs --name "Mbak Indar" --email indar@warung.com --role owner
+# password lewat prompt env agar tidak masuk history shell:
+$env:STAFF_PASSWORD = "<password, min. 6 karakter>"
+```
+
+### Cara 2 — Manual di Dashboard
+
+1. **Authentication → Users → Add user → Create user**: isi email + password,
+   centang **Auto Confirm User** (wajib, kalau tidak user tidak bisa login).
+2. **Table Editor → profiles**: pastikan ada baris dengan `id` = UUID user
+   tadi. Trigger signup biasanya membuatnya `active = false` — ubah
+   `name`, `role` (`owner`/`kasir`), dan `active = true`. Bila baris belum
+   ada, Insert row manual. Bisa juga lewat SQL Editor:
+
+```sql
+insert into public.profiles (id, name, role, active)
+values ('<UUID-dari-Authentication-Users>', 'Mbak Indar', 'owner', true)
+on conflict (id) do update set name = excluded.name, role = excluded.role, active = true;
+```
+
+Setelah itu user bisa login di aplikasi. Akun staf berikutnya dibuat Owner
+dari aplikasi: **Pengaturan → Akun Staf → Tambah** (RPC `owner_create_staff`).
 
 ## Security model
 - RLS on every table. `anon` (customer phone) can read **nothing** directly.

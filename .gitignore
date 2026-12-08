@@ -1,0 +1,9 @@
+# Backup migrasi Supabase — berisi SELURUH data + hash password, jangan pernah di-commit
+/migration-backup-*/
+
+# Rahasia lokal
+.env
+.env.local
+
+# Folder temp Supabase CLI lokal
+supabase/.temp/
