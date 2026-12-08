@@ -733,6 +733,19 @@ begin
     jsonb_build_object('name', coalesce(p_name, ''), 'role', p_role),
     now(), now()
   );
+  -- GoTrue versi baru juga mengharapkan baris identitas email. Dibungkus
+  -- exception guard karena bentuk kolom auth.identities bisa berbeda antar
+  -- versi: kegagalannya tidak boleh menggagalkan pembuatan user.
+  begin
+    insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (v_id::text, v_id,
+            jsonb_build_object('sub', v_id::text, 'email', lower(p_email)),
+            'email', now(), now(), now())
+    on conflict do nothing;
+  exception when others then
+    null;
+  end;
+
   -- trigger handle_new_user membuat profil nonaktif; aktifkan sebagai staf beneran
   insert into public.profiles (id, name, role, active)
   values (v_id, coalesce(p_name, ''), p_role, true)
@@ -815,16 +828,27 @@ begin
 end;
 $$;
 
+-- PENTING: harus RETURNS jsonb (objek tunggal). pesan.js memakai shop.data
+-- sebagai objek (shop.table_no, shop.qr_open, ...); RETURNS TABLE akan
+-- dikembalikan PostgREST sebagai ARRAY dan QR selalu dianggap tidak valid.
 create or replace function public.shop_info(p_token text)
-returns table (store_name text, address text, phone text, qr_open boolean, table_no int)
-language plpgsql volatile security definer set search_path = ''
+returns jsonb language plpgsql volatile security definer set search_path = ''
 as $$
+declare
+  v_row record;
 begin
-  return query
-    select s.store_name, s.address, s.phone, s.qr_open, t.id
-      from public.settings s
-      left join public.tables t on t.qr_token = p_token and t.active
-     where s.id = 1;
+  select s.store_name, s.address, s.phone, s.qr_open, t.id as table_no
+    into v_row
+    from public.settings s
+    left join public.tables t on t.qr_token = p_token and t.active
+   where s.id = 1;
+  return jsonb_build_object(
+    'store_name', v_row.store_name,
+    'address', v_row.address,
+    'phone', v_row.phone,
+    'qr_open', coalesce(v_row.qr_open, false),
+    'table_no', v_row.table_no
+  );
 end;
 $$;
 

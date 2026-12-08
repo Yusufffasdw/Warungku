@@ -147,7 +147,9 @@ async function render() {
 }
 
 function errorBox(e) {
-  return `<div class="empty"><div class="em">⚠️</div><b>Gagal memuat data</b><span>${esc(errMsg(e))}</span><button class="btn btn-primary" onclick="render()">${icon('refresh')} Coba lagi</button></div>`;
+  // retry harus boot() (muat ulang profil + data master), bukan render() saja —
+  // render() hanya me-render ulang dari cache DB.c yang mungkin masih kosong
+  return `<div class="empty"><div class="em">⚠️</div><b>Gagal memuat data</b><span>${esc(errMsg(e))}</span><button class="btn btn-primary" onclick="boot()">${icon('refresh')} Coba lagi</button></div>`;
 }
 
 async function toggleQr() {
