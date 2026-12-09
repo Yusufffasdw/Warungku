@@ -722,13 +722,18 @@ begin
     raise exception 'Email tidak valid';
   end if;
 
+  -- PENTING: kolom token di auth.users harus diisi string kosong, bukan NULL.
+  -- GoTrue membaca kolom ini sebagai string; bila NULL, login user tersebut
+  -- gagal 500 "Database error querying schema" (bukan pesan password salah).
   insert into auth.users (
     id, aud, role, email, encrypted_password, email_confirmed_at,
+    confirmation_token, recovery_token, email_change, email_change_token_new,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at
   ) values (
     v_id, 'authenticated', 'authenticated', lower(p_email),
     extensions.crypt(p_password, extensions.gen_salt('bf')),
     now(),
+    '', '', '', '',
     '{"provider":"email","providers":["email"]}'::jsonb,
     jsonb_build_object('name', coalesce(p_name, ''), 'role', p_role),
     now(), now()
