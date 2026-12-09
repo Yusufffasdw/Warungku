@@ -43,10 +43,16 @@ async function q(promise) {
 /* RPCs declared as RETURNS TABLE give an array */
 const one = rows => (Array.isArray(rows) ? rows[0] : rows);
 
+/* Only allow real image URLs (http/https, root-relative, or data:image) — blocks javascript: */
+function safeImageUrl(u) {
+  const s = String(u || '').trim();
+  return /^(https?:\/\/|\/|\.\/|data:image\/)/i.test(s) ? s : '';
+}
+
 function rangeISO(r) { return rangeStart(r).toISOString(); }
 
 const DB = {
-  c: { settings: null, categories: [], products: [], ingredients: [], recipes: [], tables: [], profile: null },
+  c: { settings: null, categories: [], products: [], ingredients: [], recipes: [], profile: null },
 
   /* ---------- auth ---------- */
   async session() { const { data } = await sb.auth.getSession(); return data.session; },
@@ -66,15 +72,14 @@ const DB = {
 
   /* ---------- master data ---------- */
   async load() {
-    const [settings, categories, products, ingredients, recipes, tables] = await Promise.all([
+    const [settings, categories, products, ingredients, recipes] = await Promise.all([
       q(sb.from('settings').select('*').eq('id', 1).maybeSingle()),
       q(sb.from('categories').select('*').order('sort')),
       q(sb.from('products').select('*').order('sort')),
       q(sb.from('ingredients').select('*').order('sort')),
       q(sb.from('product_ingredients').select('*')),
-      q(sb.from('tables').select('*').order('id')),
     ]);
-    Object.assign(this.c, { settings: settings || {}, categories, products, ingredients, recipes, tables });
+    Object.assign(this.c, { settings: settings || {}, categories, products, ingredients, recipes });
     return this.c;
   },
   async reloadStock() {
@@ -139,6 +144,7 @@ const DB = {
       price: Math.max(0, toInt(p.price)),
       cost: Math.max(0, toInt(p.cost)),
       emoji: p.emoji || '🍽️',
+      image_url: safeImageUrl(p.image_url) || null,
       active: p.active !== false,
       sort: toInt(p.sort) || 0,
     };
@@ -189,31 +195,19 @@ const DB = {
     return q(sb.from('stock_movements').select('*, ingredients(name), profiles(name)').order('created_at', { ascending: false }).limit(limit));
   },
 
-  /* ---------- orders & tables ---------- */
+  /* ---------- orders ---------- */
   async activeOrders() {
     return q(sb.from('orders').select('*, order_items(*)')
       .in('status', ['new', 'preparing', 'served', 'paid'])
       .gte('created_at', rangeISO('today'))
       .order('created_at', { ascending: true }));
   },
-  async openSessions() {
-    return q(sb.from('table_sessions').select('*, orders(*, order_items(*))').eq('status', 'open').order('opened_at'));
-  },
   async kitchenQueue() { return rpc('kitchen_queue'); },
   async setOrderStatus(id, status, reason) { await rpc('set_order_status', { p_order: id, p_status: status, p_reason: reason || null }); },
-  async staffOrder(table, name, type, items) {
-    return one(await rpc('staff_order', { p_table: table, p_name: name, p_type: type, p_items: items }));
-  },
-  async checkout(sessionId, method, paid, discount = 0) {
-    return one(await rpc('cashier_checkout', { p_session: sessionId, p_method: method, p_paid: toInt(paid), p_discount: toInt(discount) }));
-  },
   async posSale(items, type, method, paid, discount, customer) {
     return one(await rpc('pos_sale', { p_items: items, p_type: type, p_method: method, p_paid: toInt(paid), p_discount: toInt(discount), p_customer: customer || '' }));
   },
-  async clearTable(no) { await rpc('clear_table', { p_table: no }); },
   async voidSession(id, reason) { await rpc('void_session', { p_session: id, p_reason: reason }); },
-  async setQrOpen(v) { await rpc('set_qr_open', { p_value: v }); this.c.settings.qr_open = v; },
-  async rotateToken(tableNo) { const t = await rpc('rotate_table_token', { p_table: tableNo }); await this.load(); return t; },
 
   /* ---------- history / reports ---------- */
   async sessions(range) {

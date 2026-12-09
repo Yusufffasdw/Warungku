@@ -76,6 +76,7 @@ create table public.products (
   price       int not null check (price >= 0),
   cost        int not null default 0 check (cost >= 0),
   emoji       text not null default '🍽️',
+  image_url   text,
   active      boolean not null default true,
   sold_out    boolean not null default false,
   sort        int not null default 0,

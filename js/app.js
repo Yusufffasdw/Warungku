@@ -6,7 +6,7 @@ const Auth = {
   can(perm) {
     const u = this.user(); if (!u || !u.active) return false;
     if (u.role === 'owner') return true;
-    return ['orders', 'tables', 'pos', 'stock', 'transactions', 'finance_add'].includes(perm);
+    return ['orders', 'pos', 'stock', 'transactions', 'finance_add'].includes(perm);
   },
   async logout() {
     await Live.stop();
@@ -19,7 +19,6 @@ const Auth = {
 
 const ROUTES = {
   orders:       { title: 'Pesanan',    icon: 'bell',    perm: 'orders' },
-  tables:       { title: 'Meja',       icon: 'table',   perm: 'tables' },
   pos:          { title: 'Kasir',      icon: 'pos',     perm: 'pos' },
   stock:        { title: 'Stok',       icon: 'box',     perm: 'stock' },
   transactions: { title: 'Transaksi',  icon: 'receipt', perm: 'transactions' },
@@ -28,7 +27,7 @@ const ROUTES = {
   reports:      { title: 'Laporan',    icon: 'chart',   perm: 'reports' },
   settings:     { title: 'Pengaturan', icon: 'gear',    perm: 'settings' },
 };
-const PAGES = () => ({ orders: PageOrders, tables: PageTables, pos: PagePOS, stock: PageStock, transactions: PageTransactions, products: PageProducts, finance: PageFinance, reports: PageReports, settings: PageSettings });
+const PAGES = () => ({ orders: PageOrders, pos: PagePOS, stock: PageStock, transactions: PageTransactions, products: PageProducts, finance: PageFinance, reports: PageReports, settings: PageSettings });
 
 let currentPage = null;
 function currentRoute() {
@@ -120,7 +119,6 @@ async function render() {
             <h1>${R.title}</h1>
             <div class="sub truncate">${esc(s.store_name)} · <span id="clock" class="num"></span></div>
           </div>
-          <button class="qr-pill" id="qr-pill" title="Buka/tutup pesanan QR">${icon('qr')}<span></span></button>
           <span class="net-pill" id="net">…</span>
           <button class="icon-btn hide-sm" data-act="fullscreen" title="Layar penuh">${icon('fullscreen')}</button>
           <button class="btn btn-ghost hide-sm" data-act="user">${esc(user.name)} <span class="badge ${user.role === 'owner' ? 'primary' : 'info'}">${user.role}</span></button>
@@ -136,8 +134,6 @@ async function render() {
   root.querySelector('[data-act=fullscreen]')?.addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
   });
-  root.querySelector('#qr-pill').onclick = toggleQr;
-  paintQrPill();
   tickClock();
   updateNet();
   Alerts.paint();
@@ -150,19 +146,6 @@ function errorBox(e) {
   // retry harus boot() (muat ulang profil + data master), bukan render() saja —
   // render() hanya me-render ulang dari cache DB.c yang mungkin masih kosong
   return `<div class="empty"><div class="em">⚠️</div><b>Gagal memuat data</b><span>${esc(errMsg(e))}</span><button class="btn btn-primary" onclick="boot()">${icon('refresh')} Coba lagi</button></div>`;
-}
-
-async function toggleQr() {
-  const open = !DB.settings().qr_open;
-  if (!open && !(await confirmDialog({ title: 'Tutup pesanan QR?', message: 'Pelanggan yang scan QR akan diminta memesan langsung ke kasir.', okText: 'Tutup QR', danger: true }))) return;
-  try { await DB.setQrOpen(open); toast(open ? 'Pesanan QR dibuka' : 'Pesanan QR ditutup', open ? 'success' : 'warning'); paintQrPill(); }
-  catch (e) { toast(e.message, 'error'); }
-}
-function paintQrPill() {
-  const p = document.getElementById('qr-pill'); if (!p) return;
-  const on = !!DB.settings().qr_open;
-  p.className = `qr-pill ${on ? 'on' : 'off'}`;
-  p.querySelector('span').textContent = on ? 'QR Buka' : 'QR Tutup';
 }
 
 function userMenu() {
@@ -212,7 +195,7 @@ const flushLive = debounce(async () => {
   if (!Auth.user()) return;
   const tables = new Set(evts.map(e => e.table));
   const st = evts.filter(e => e.table === 'settings' && e.new).pop();
-  if (st) { DB.c.settings = { ...DB.c.settings, ...st.new }; paintQrPill(); }
+  if (st) DB.c.settings = { ...DB.c.settings, ...st.new };
   if (tables.has('ingredients') || tables.has('products')) { try { await DB.reloadStock(); } catch {} }
   if (tables.has('orders')) await Alerts.refresh(true);
   currentPage?.onLive?.(tables);
@@ -241,11 +224,11 @@ const LoginScreen = {
         <div class="row" style="gap:12px"><div class="rail-logo" style="margin:0;background:rgba(255,255,255,.18);box-shadow:none">${icon('logo')}</div><b style="font-size:20px">Lamongan Barokah</b></div>
         <div>
           <h2>Ayam bakar & ayam goreng, kasirnya cepat.</h2>
-          <p>Pesanan dari QR meja langsung masuk, stok ayam terhitung otomatis, bayar tunai atau QRIS.</p>
+          <p>Catat pesanan dalam hitungan detik, stok ayam terhitung otomatis, bayar tunai atau QRIS.</p>
         </div>
         <div class="hero-feats">
-          <div class="hero-feat">${icon('bell')} Pesanan QR masuk realtime + bunyi</div>
-          <div class="hero-feat">${icon('table')} Denah 6 meja & tagihan per meja</div>
+          <div class="hero-feat">${icon('bell')} Rekap dapur & pesanan realtime</div>
+          <div class="hero-feat">${icon('receipt')} Struk & riwayat transaksi rapi</div>
           <div class="hero-feat">${icon('box')} Stok ayam bakar & goreng terpisah</div>
         </div>
       </div>

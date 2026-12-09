@@ -165,11 +165,11 @@ const PageTransactions = {
         ${kpi('Tunai', rp(paid.filter(s => s.pay_method === 'cash').reduce((a, s) => a + s.total, 0)), 'cash', 'success')}
         ${kpi('QRIS', rp(paid.filter(s => s.pay_method === 'qris').reduce((a, s) => a + s.total, 0)), 'qr', 'info')}
       </div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Kode</th><th>Waktu</th><th>Meja</th><th class="hide-sm">Item</th><th>Metode</th><th class="text-right">Total</th><th>Status</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Kode</th><th>Waktu</th><th>Tipe</th><th class="hide-sm">Item</th><th>Metode</th><th class="text-right">Total</th><th>Status</th></tr></thead><tbody>
         ${list.length ? list.map(s => { const os = s.orders || []; const items = os.flatMap(o => o.order_items || []); return `<tr class="tap" data-id="${s.id}">
           <td><b>${esc(os.map(o => o.code).join(', ') || '-')}</b><div class="muted" style="font-size:12px">${esc([...new Set(os.map(o => o.customer_name).filter(Boolean))].join(', '))}</div></td>
           <td class="num">${this.range === 'today' ? fmtTime(s.closed_at) : fmtDateTime(s.closed_at)}</td>
-          <td>${s.table_id ? `Meja ${s.table_id}` : 'Bungkus'}</td>
+          <td>${os[0]?.order_type === 'dine_in' ? 'Makan Sini' : 'Bungkus'}</td>
           <td class="hide-sm truncate" style="max-width:260px">${esc(items.map(i => `${i.qty}× ${i.name}`).join(', '))}</td>
           <td>${s.pay_method ? `<span class="badge info">${METHOD_LABEL[s.pay_method]}</span>` : '-'}</td>
           <td class="text-right num"><b>${rp(s.total)}</b></td>
@@ -185,7 +185,7 @@ const PageTransactions = {
   detail(id) {
     const s = this.data.find(x => x.id === id); if (!s) return;
     const os = (s.orders || []).filter(o => s.status === 'void' || !['rejected'].includes(o.status));
-    const html = receiptHTML({ orders: os, method: s.pay_method, paid: s.paid, total: s.total, change: s.change, discount: os.reduce((a, o) => a + (o.discount || 0), 0), tableNo: s.table_id, date: s.closed_at, status: s.status, cashier: s.cashier?.name });
+    const html = receiptHTML({ orders: os, method: s.pay_method, paid: s.paid, total: s.total, change: s.change, discount: os.reduce((a, o) => a + (o.discount || 0), 0), date: s.closed_at, status: s.status, cashier: s.cashier?.name });
     const canVoid = s.status === 'paid' && Auth.user().role === 'owner';
     const m = Modal.open({
       title: `Transaksi ${esc(os.map(o => o.code).join(', '))}`, size: 'sm',
@@ -211,7 +211,7 @@ const PageProducts = {
     const all = DB.products();
     view.innerHTML = `
       <div class="toolbar">
-        <p class="muted grow" style="font-size:13.5px">Menu yang <b>dinonaktifkan</b> tidak tampil di kasir maupun HP pelanggan. Hubungkan menu ke stok ayam lewat <b>Resep</b>.</p>
+        <p class="muted grow" style="font-size:13.5px">Menu yang <b>dinonaktifkan</b> tidak tampil di kasir. Hubungkan menu ke stok ayam lewat <b>Resep</b>. Tambahkan <b>URL foto</b> agar kartu menu tampil penuh gambar.</p>
         <button class="btn" id="btn-cat">${icon('tag')} Kategori</button>
         <button class="btn btn-primary" id="btn-add">${icon('plus')} Menu</button>
       </div>
@@ -220,8 +220,9 @@ const PageProducts = {
       </tr></thead><tbody>
       ${all.map(p => {
         const rec = DB.recipeOf(p.id).map(r => `${r.qty}× ${esc(DB.c.ingredients.find(i => i.id === r.ingredient_id)?.name || '?')}`).join(', ');
+        const thumb = safeImageUrl(p.image_url) ? `<img src="${esc(safeImageUrl(p.image_url))}" alt="" loading="lazy">` : esc(p.emoji);
         return `<tr>
-          <td><div class="row"><div class="emoji-box">${esc(p.emoji)}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.sku || '')}</div></div></div></td>
+          <td><div class="row"><div class="emoji-box thumb">${thumb}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(p.sku || '')}</div></div></div></td>
           <td class="hide-sm">${esc(p.category)}</td>
           <td class="text-right num">${rp(p.price)}</td>
           <td class="text-right num hide-sm muted">${rp(p.cost)}</td>
@@ -236,12 +237,19 @@ const PageProducts = {
   onLive(t) { if (t.has('products')) this.render(); },
   form(p = null) {
     const cats = DB.categories(), ings = DB.ingredients();
-    const v = p || { emoji: '🍽️', category_id: cats[0]?.id, active: true, price: '', cost: '' };
+    const v = p || { emoji: '🍽️', category_id: cats[0]?.id, active: true, price: '', cost: '', image_url: '' };
     let recipe = p ? DB.recipeOf(p.id).map(r => ({ ingredient_id: r.ingredient_id, qty: r.qty })) : [];
     const m = Modal.open({
       title: p ? 'Edit Menu' : 'Tambah Menu', size: 'lg',
       body: `<form class="stack" id="pf" onsubmit="return false">
         <div class="field"><label>Ikon</label><div class="chips wrap">${EMOJIS.map(e => `<button type="button" class="chip ${e === v.emoji ? 'active' : ''}" data-e="${e}" style="font-size:20px;padding:0 10px">${e}</button>`).join('')}</div></div>
+        <div class="field"><label>Foto menu (URL gambar)</label>
+          <div class="row" style="align-items:stretch">
+            <input class="input grow" name="image_url" id="p-img" value="${esc(v.image_url || '')}" placeholder="https://contoh.com/ayam-goreng.jpg" inputmode="url" autocomplete="off">
+            <div class="thumb-prev" id="p-prev"></div>
+          </div>
+          <span class="muted" style="font-size:12px">Kosongkan untuk memakai ikon emoji. Pakai link gambar publik (JPG/PNG/WEBP).</span>
+        </div>
         <div class="grid-2">
           <div class="field"><label>Nama Menu *</label><input class="input" name="name" value="${esc(v.name || '')}" maxlength="60" autofocus></div>
           <div class="field"><label>Kategori</label><select class="input" name="category_id">${cats.map(c => `<option value="${c.id}" ${c.id === v.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
@@ -252,7 +260,7 @@ const PageProducts = {
         </div>
         <div class="field"><label>Resep stok (potong ayam yang dipakai per porsi)</label><div id="rec"></div>
           <button type="button" class="btn btn-sm btn-ghost" id="rec-add" style="align-self:flex-start">${icon('plus')} Tambah bahan</button></div>
-        <label class="switch"><span>Aktif (tampil di kasir & HP pelanggan)</span><input type="checkbox" name="active" ${v.active !== false ? 'checked' : ''}></label>
+        <label class="switch"><span>Aktif (tampil di kasir)</span><input type="checkbox" name="active" ${v.active !== false ? 'checked' : ''}></label>
       </form>`,
       foot: `<button class="btn" data-close>Batal</button><button class="btn btn-primary" data-ok>Simpan</button>`,
       onMount: el => {
@@ -270,6 +278,13 @@ const PageProducts = {
         };
         el.querySelector('#rec-add').onclick = () => { if (!ings.length) return toast('Belum ada data stok', 'error'); recipe.push({ ingredient_id: ings[0].id, qty: 1 }); paintRec(); };
         paintRec();
+        const imgIn = el.querySelector('#p-img'), prev = el.querySelector('#p-prev');
+        const paintPrev = () => {
+          const u = safeImageUrl(imgIn.value);
+          prev.innerHTML = u ? `<img src="${esc(u)}" alt="">` : icon('image');
+        };
+        imgIn.oninput = debounce(paintPrev, 350);
+        paintPrev();
         el.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { emoji = b.dataset.e; el.querySelectorAll('[data-e]').forEach(x => x.classList.toggle('active', x === b)); });
         el.querySelector('[data-ok]').onclick = async e => {
           const d = formData(el.querySelector('#pf'));
@@ -409,7 +424,7 @@ const PageReports = {
     items.forEach(i => { const p = prod[i.name] ||= { name: i.name, emoji: i.emoji, qty: 0, rev: 0 }; p.qty += i.qty; p.rev += i.qty * i.price; });
     const top = Object.values(prod).sort((a, b) => b.qty - a.qty).slice(0, 8);
     const maxQty = top[0]?.qty || 1;
-    const qrCount = orders.filter(o => o.source === 'qr').length;
+    const dineCount = orders.filter(o => o.order_type === 'dine_in').length;
 
     view.innerHTML = `
       <div class="toolbar">${rangeSeg(this.range)}<div class="grow"></div><button class="btn" id="csv">${icon('download')} Export CSV</button></div>
@@ -424,7 +439,7 @@ const PageReports = {
         <div class="card"><div class="card-title">Ringkasan</div>
           <div class="stack" style="gap:10px">
             ${['cash', 'qris'].map(k => { const v = paid.filter(s => s.pay_method === k).reduce((a, s) => a + s.total, 0); return `<div><div class="row between" style="margin-bottom:6px"><span>${METHOD_LABEL[k]}</span><b class="num">${rp(v)}</b></div><div class="hbar"><span style="width:${omzet ? (v / omzet * 100).toFixed(1) : 0}%"></span></div></div>`; }).join('')}
-            <div class="sumrow" style="margin-top:6px"><span>Pesanan via QR</span><b class="num">${qrCount} / ${orders.length}</b></div>
+            <div class="sumrow" style="margin-top:6px"><span>Makan di tempat</span><b class="num">${dineCount} / ${orders.length}</b></div>
             <div class="sumrow"><span>Rata-rata per transaksi</span><b class="num">${rp(paid.length ? omzet / paid.length : 0)}</b></div>
           </div>
         </div>
@@ -447,8 +462,8 @@ const PageReports = {
       </div>`;
     view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { this.range = b.dataset.r; this.render(); });
     view.querySelector('#csv').onclick = () => {
-      const rows = [['Kode', 'Waktu Bayar', 'Meja', 'Pelanggan', 'Sumber', 'Item', 'Subtotal', 'Diskon', 'Total', 'Metode', 'Status']];
-      sess.forEach(s => (s.orders || []).forEach(o => rows.push([o.code, fmtDateTime(s.closed_at), s.table_id ? `Meja ${s.table_id}` : 'Bungkus', o.customer_name, o.source === 'qr' ? 'QR' : 'Kasir', (o.order_items || []).map(i => `${i.qty}x ${i.name}`).join('; '), o.subtotal, o.discount, o.total, METHOD_LABEL[s.pay_method] || '-', s.status === 'void' ? 'Batal' : 'Lunas'])));
+      const rows = [['Kode', 'Waktu Bayar', 'Tipe', 'Pelanggan', 'Sumber', 'Item', 'Subtotal', 'Diskon', 'Total', 'Metode', 'Status']];
+      sess.forEach(s => (s.orders || []).forEach(o => rows.push([o.code, fmtDateTime(s.closed_at), o.order_type === 'dine_in' ? 'Makan Sini' : 'Bungkus', o.customer_name, o.source === 'qr' ? 'QR' : 'Kasir', (o.order_items || []).map(i => `${i.qty}x ${i.name}`).join('; '), o.subtotal, o.discount, o.total, METHOD_LABEL[s.pay_method] || '-', s.status === 'void' ? 'Batal' : 'Lunas'])));
       const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
       download(`laporan-${this.range}-${dayKey(new Date())}.csv`, csv, 'text/csv');
     };
@@ -457,12 +472,6 @@ const PageReports = {
 };
 
 /* ---------------- PENGATURAN (owner) ---------------- */
-function customerUrl(token) { return new URL(`pesan/?t=${encodeURIComponent(token)}`, location.href.split('#')[0].replace(/index\.html$/, '')).href; }
-function qrSvg(text, size = 220) {
-  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
-  return qr.createSvgTag({ cellSize: Math.max(2, Math.floor(size / (qr.getModuleCount() + 8))), margin: 4, scalable: true });
-}
-
 const PageSettings = {
   async render() {
     const view = document.getElementById('view');
@@ -481,7 +490,6 @@ const PageSettings = {
                 <div class="field"><label>Telepon</label><input class="input" name="phone" value="${esc(s.phone)}" maxlength="20"></div>
                 <div class="field"><label>Pesan di Struk</label><input class="input" name="receipt_footer" value="${esc(s.receipt_footer)}" maxlength="60"></div>
               </div>
-              <label class="switch"><span>Terima pesanan dari QR meja</span><input type="checkbox" name="qr_open" ${s.qr_open ? 'checked' : ''}></label>
               <button class="btn btn-primary" id="save-s">${icon('check')} Simpan</button>
             </form>
           </div>
@@ -501,11 +509,6 @@ const PageSettings = {
               <div class="grow"><b>${esc(u.name)}</b>${u.id === Auth.user().id ? ' <span class="muted">(Anda)</span>' : ''}<div><span class="badge ${u.role === 'owner' ? 'primary' : 'info'}">${u.role}</span> ${u.active ? '' : '<span class="badge warning">Nonaktif</span>'}</div></div>
               <button class="icon-btn sm" data-eu="${u.id}">${icon('edit')}</button></div>`).join('')}</div>
           </div>
-          <div class="card"><div class="card-title">QR Meja <button class="btn btn-sm" id="print-qr">${icon('print')} Cetak Semua</button></div>
-            <p class="muted" style="font-size:13px;margin-bottom:10px">Tempel di tiap meja. Pelanggan scan → pilih menu → pesanan masuk ke tablet.</p>
-            <div class="qr-grid">${DB.c.tables.map(t => `<div class="qr-cell"><div class="qr-img">${qrSvg(customerUrl(t.qr_token), 140)}</div><b>Meja ${t.id}</b>
-              <div class="row" style="gap:4px"><button class="btn btn-sm btn-ghost" data-copy="${t.id}" title="Salin link">${icon('link')}</button><button class="btn btn-sm btn-ghost" data-rot="${t.id}" title="Ganti QR (QR lama tidak berlaku)">${icon('refresh')}</button></div></div>`).join('')}</div>
-          </div>
         </div>
       </div>`;
     view.querySelector('#save-s').onclick = async e => {
@@ -520,23 +523,6 @@ const PageSettings = {
     };
     view.querySelector('#add-u').onclick = () => this.userForm();
     view.querySelectorAll('[data-eu]').forEach(b => b.onclick = () => this.userForm(staff.find(u => u.id === b.dataset.eu)));
-    view.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-      const t = DB.c.tables.find(x => x.id === Number(b.dataset.copy));
-      try { await navigator.clipboard.writeText(customerUrl(t.qr_token)); toast('Link disalin'); } catch { prompt('Salin link:', customerUrl(t.qr_token)); }
-    });
-    view.querySelectorAll('[data-rot]').forEach(b => b.onclick = async () => {
-      const no = Number(b.dataset.rot);
-      if (!(await confirmDialog({ title: `Ganti QR Meja ${no}?`, message: 'QR lama langsung tidak berlaku. Cetak & tempel QR baru. Pakai ini kalau QR disalahgunakan.', okText: 'Ganti QR', danger: true }))) return;
-      try { await DB.rotateToken(no); toast(`QR Meja ${no} diganti`); this.render(); } catch (e) { toast(e.message, 'error'); }
-    });
-    view.querySelector('#print-qr').onclick = () => this.printQr();
-  },
-  printQr() {
-    const s = DB.settings();
-    printReceipt(`<div class="qr-print">${DB.c.tables.filter(t => t.active).map(t => `<div class="qr-card">
-      <div class="qp-store">${esc(s.store_name)}</div><div class="qp-no">MEJA ${t.id}</div>
-      <div class="qp-img">${qrSvg(customerUrl(t.qr_token), 260)}</div>
-      <div class="qp-hint">Scan untuk pesan · Bayar di kasir setelah makan</div></div>`).join('')}</div>`, { page: 'A4 portrait', cls: 'print-qr' });
   },
   userForm(u = null) {
     const isSelf = u && u.id === Auth.user().id;
@@ -546,7 +532,7 @@ const PageSettings = {
         <div class="field"><label>Nama *</label><input class="input" name="name" value="${esc(u?.name || '')}" maxlength="30" autofocus></div>
         ${u ? '' : `<div class="field"><label>Email (untuk login) *</label><input class="input" name="email" type="email" inputmode="email" placeholder="anas@warung.com"></div>`}
         <div class="field"><label>Peran</label><select class="input" name="role" ${isSelf ? 'disabled' : ''}>
-          <option value="kasir" ${u?.role !== 'owner' ? 'selected' : ''}>Kasir — pesanan, meja, kasir, stok</option>
+          <option value="kasir" ${u?.role !== 'owner' ? 'selected' : ''}>Kasir — pesanan, kasir, stok</option>
           <option value="owner" ${u?.role === 'owner' ? 'selected' : ''}>Owner — akses penuh</option></select></div>
         <div class="field"><label>Password ${u ? '(kosongkan jika tidak diganti)' : '* (min. 6 karakter)'}</label><input class="input" name="password" type="password" autocomplete="new-password"></div>
         ${u && !isSelf ? `<label class="switch"><span>Akun aktif</span><input type="checkbox" name="active" ${u.active ? 'checked' : ''}></label>` : ''}

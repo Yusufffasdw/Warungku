@@ -1,5 +1,5 @@
 /* ===========================================================
-   Pesanan (antrean QR + dapur) & Meja (denah + tagihan)
+   Pesanan (antrean dapur) & struk
    =========================================================== */
 const STATUS_LABEL = { new: 'Baru', preparing: 'Disiapkan', served: 'Disajikan', paid: 'Lunas', rejected: 'Ditolak', void: 'Batal' };
 const STATUS_TONE  = { new: 'warning', preparing: 'info', served: 'success', paid: 'success', rejected: 'danger', void: 'danger' };
@@ -9,7 +9,7 @@ function ago(d) {
   const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 60000));
   return m < 1 ? 'baru saja' : m < 60 ? `${m} mnt lalu` : `${Math.floor(m / 60)} jam lalu`;
 }
-function orderPlace(o) { return o.order_type === 'take_away' || !o.table_id ? `${icon('bag')} Bungkus` : `${icon('table')} Meja ${o.table_id}`; }
+function orderPlace(o) { return o.order_type === 'dine_in' ? `${icon('serve')} Makan Sini` : `${icon('bag')} Bungkus`; }
 function itemsHTML(items, { done = false } = {}) {
   return `<div class="oitems">${items.map(i => `
     <div class="oitem ${done ? 'done' : ''}"><b class="num">${i.qty}×</b><div class="grow"><div>${esc(i.name)}</div>${i.note ? `<div class="onote">${icon('note')} ${esc(i.note)}</div>` : ''}</div></div>`).join('')}</div>`;
@@ -68,7 +68,7 @@ const PageOrders = {
       b.innerHTML = `${{ active: 'Aktif', new: 'Baru', preparing: 'Disiapkan', served: 'Disajikan' }[f]}${n ? ` <span class="badge ${f === 'new' ? 'warning' : ''}">${n}</span>` : ''}`;
     });
     ob.innerHTML = list.length ? list.map(o => this.card(o)).join('') :
-      `<div class="empty" style="grid-column:1/-1"><div class="em">${this.filter === 'served' ? '✅' : '🍗'}</div><b>${this.filter === 'served' ? 'Belum ada yang disajikan hari ini' : 'Belum ada pesanan'}</b><span>Pesanan dari QR meja akan muncul di sini otomatis</span></div>`;
+      `<div class="empty" style="grid-column:1/-1"><div class="em">${this.filter === 'served' ? '✅' : '🍗'}</div><b>${this.filter === 'served' ? 'Belum ada yang disajikan hari ini' : 'Belum ada pesanan'}</b><span>Pesanan dari kasir akan muncul di sini</span></div>`;
     ob.querySelectorAll('[data-act]').forEach(b => b.onclick = () => this.act(b.dataset.id, b.dataset.act, b));
 
     // Rekap dapur
@@ -126,7 +126,7 @@ const PageOrders = {
 function promptReject(o) {
   return new Promise(resolve => {
     let done = false;
-    const presets = ['Stok habis', 'Warung mau tutup', 'Pesanan dobel', 'Meja tidak sesuai'];
+    const presets = ['Stok habis', 'Warung mau tutup', 'Pesanan dobel', 'Salah input'];
     const m = Modal.open({
       title: `Tolak pesanan ${esc(o?.code || '')}?`, size: 'sm',
       body: `<div class="stack"><p class="muted">Alasan akan terlihat oleh pelanggan. Stok ayam dikembalikan otomatis.</p>
@@ -146,121 +146,8 @@ function promptReject(o) {
   });
 }
 
-/* ---------------- MEJA ---------------- */
-const PageTables = {
-  sessions: [],
-  async render() {
-    const view = document.getElementById('view');
-    view.innerHTML = `
-      <div class="toolbar">
-        <div class="legend">
-          <span><i class="dot t-empty"></i>Kosong</span><span><i class="dot t-new"></i>Pesanan baru</span>
-          <span><i class="dot t-prep"></i>Disiapkan</span><span><i class="dot t-bill"></i>Menunggu bayar</span>
-        </div>
-        <div class="grow"></div>
-        <button class="btn" id="t-refresh">${icon('refresh')}<span class="hide-md">Muat ulang</span></button>
-      </div>
-      <div class="table-grid" id="tg"><div class="loading"><div class="spinner"></div></div></div>
-      <h3 class="section-h">${icon('bag')} Bungkus belum dibayar</h3>
-      <div class="ta-list" id="ta"></div>`;
-    view.querySelector('#t-refresh').onclick = () => this.refresh();
-    await this.refresh();
-  },
-  onLive(tables) { if (tables.has('orders') || tables.has('table_sessions')) this.refresh(); },
-  async refresh() {
-    try { this.sessions = await DB.openSessions(); this.paint(); }
-    catch (e) { const tg = document.getElementById('tg'); if (tg) tg.innerHTML = errorBox(e); }
-  },
-  live(s) { return (s.orders || []).filter(o => !['rejected', 'void'].includes(o.status)); },
-  stateOf(s) {
-    const os = this.live(s);
-    if (!os.length) return 'empty';
-    if (os.some(o => o.status === 'new')) return 'new';
-    if (os.some(o => o.status === 'preparing')) return 'prep';
-    return 'bill';
-  },
-  paint() {
-    const tg = document.getElementById('tg'); if (!tg) return;
-    const tables = DB.c.tables.filter(t => t.active);
-    tg.innerHTML = tables.map(t => {
-      const s = this.sessions.find(x => x.table_id === t.id);
-      const st = s ? this.stateOf(s) : 'empty';
-      const os = s ? this.live(s) : [];
-      const names = [...new Set(os.map(o => o.customer_name).filter(Boolean))];
-      return `<button class="tcard t-${st}" data-t="${t.id}">
-        <div class="tno">Meja <b>${t.id}</b></div>
-        ${st === 'empty' ? `<div class="tsub muted">Kosong</div>` : `
-          <div class="ttotal num">${rp(os.reduce((a, o) => a + o.total, 0))}</div>
-          <div class="tsub">${os.length} pesanan · ${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? '…' : ''}</div>
-          <div class="tsince muted">sejak ${fmtTime(s.opened_at)}</div>`}
-        <span class="tstate">${{ empty: '', new: '🔔 Baru', prep: '🔥 Dimasak', bill: '💰 Bayar' }[st]}</span>
-      </button>`;
-    }).join('');
-    tg.querySelectorAll('[data-t]').forEach(b => b.onclick = () => this.open(Number(b.dataset.t)));
-
-    const ta = document.getElementById('ta');
-    const take = this.sessions.filter(s => !s.table_id && this.live(s).length);
-    ta.innerHTML = take.length ? take.map(s => {
-      const os = this.live(s);
-      return `<button class="list-item tap card" data-s="${s.id}" style="margin-bottom:8px">
-        <div class="emoji-box">${icon('bag')}</div>
-        <div class="grow"><b>${esc(os[0]?.customer_name || 'Bungkus')}</b> <span class="badge ${STATUS_TONE[os[0]?.status] || ''}">${STATUS_LABEL[os[0]?.status] || ''}</span>
-          <div class="muted" style="font-size:13px">${esc(os.map(o => o.code).join(', '))} · ${fmtTime(s.opened_at)}</div></div>
-        <b class="num">${rp(os.reduce((a, o) => a + o.total, 0))}</b></button>`;
-    }).join('') : `<p class="muted">Tidak ada pesanan bungkus yang menunggu bayar.</p>`;
-    ta.querySelectorAll('[data-s]').forEach(b => b.onclick = () => this.openSession(b.dataset.s));
-  },
-  open(tableNo) {
-    const s = this.sessions.find(x => x.table_id === tableNo);
-    if (!s) return this.emptyTable(tableNo);
-    this.openSession(s.id);
-  },
-  emptyTable(no) {
-    const m = Modal.open({
-      title: `Meja ${no}`, size: 'sm',
-      body: `<div class="empty" style="padding:20px"><div class="em">🪑</div><b>Meja kosong</b><span>Pelanggan bisa scan QR di meja, atau tambahkan pesanan dari kasir.</span></div>`,
-      foot: `<button class="btn" data-close>Tutup</button><button class="btn btn-primary" data-add>${icon('plus')} Tambah Pesanan</button>`,
-      onMount: el => el.querySelector('[data-add]').onclick = () => { Modal.close(m); PagePOS.startForTable(no); },
-    });
-  },
-  openSession(id) {
-    const s = this.sessions.find(x => x.id === id); if (!s) return;
-    const os = this.live(s);
-    const total = os.reduce((a, o) => a + o.total, 0);
-    const pending = os.filter(o => o.status === 'new');
-    const title = s.table_id ? `Meja ${s.table_id}` : `Bungkus — ${esc(os[0]?.customer_name || '')}`;
-    const m = Modal.open({
-      title, size: 'lg',
-      body: `<div class="bill">
-        ${os.map(o => `<div class="bill-order">
-          <div class="row between"><div><b>${esc(o.code)}</b> · ${esc(o.customer_name || '-')} <span class="badge ${STATUS_TONE[o.status]}">${STATUS_LABEL[o.status]}</span></div>
-            <span class="muted" style="font-size:13px">${fmtTime(o.created_at)}</span></div>
-          ${(o.order_items || []).map(i => `<div class="bill-line"><span>${i.qty}× ${esc(i.name)}${i.note ? ` <i class="muted">(${esc(i.note)})</i>` : ''}</span><span class="num">${rp(i.qty * i.price)}</span></div>`).join('')}
-        </div>`).join('')}
-        <div class="sumrow total" style="margin-top:12px"><span>Total tagihan</span><b class="num">${rp(total)}</b></div>
-        ${pending.length ? `<p class="warn-line">${icon('alert')} ${pending.length} pesanan belum dikonfirmasi. Siapkan atau tolak dulu di halaman Pesanan sebelum bayar.</p>` : ''}
-      </div>`,
-      foot: `${s.table_id ? `<button class="btn btn-danger" data-clear>${icon('trash')} Kosongkan</button>
-               <button class="btn" data-add>${icon('plus')} Tambah</button>` : `<button class="btn btn-danger" data-voidta>${icon('trash')} Batalkan</button>`}
-             <button class="btn btn-primary btn-lg" data-pay ${pending.length || !total ? 'disabled' : ''}>${icon('cash')} Bayar ${rp(total)}</button>`,
-      onMount: el => {
-        el.querySelector('[data-pay]').onclick = () => { Modal.close(m); payDialog({ total, title, onPay: (method, paid, disc) => DB.checkout(s.id, method, paid, disc), receipt: { session: s, orders: os } }).then(ok => ok && this.refresh()); };
-        el.querySelector('[data-add]')?.addEventListener('click', () => { Modal.close(m); PagePOS.startForTable(s.table_id); });
-        el.querySelector('[data-clear]')?.addEventListener('click', async () => {
-          if (!(await confirmDialog({ title: `Kosongkan Meja ${s.table_id}?`, message: 'Semua pesanan di meja ini dibatalkan dan stok ayam dikembalikan. Pakai ini kalau pelanggan pergi / batal.', okText: 'Kosongkan', danger: true }))) return;
-          try { await DB.clearTable(s.table_id); toast(`Meja ${s.table_id} dikosongkan`); Modal.close(m); this.refresh(); } catch (e) { toast(e.message, 'error'); }
-        });
-        el.querySelector('[data-voidta]')?.addEventListener('click', async () => {
-          if (!(await confirmDialog({ title: 'Batalkan pesanan bungkus?', message: 'Stok ayam dikembalikan.', okText: 'Batalkan', danger: true }))) return;
-          try { await DB.voidSession(s.id, 'Bungkus dibatalkan'); toast('Dibatalkan'); Modal.close(m); this.refresh(); } catch (e) { toast(e.message, 'error'); }
-        });
-      },
-    });
-  },
-};
-
 /* ===========================================================
-   Payment dialog (shared: tagihan meja & kasir langsung)
+   Payment dialog (shared: kasir)
    onPay(method, paid, discount) -> {total, change}
    =========================================================== */
 function payDialog({ total, title = 'Pembayaran', onPay, allowDiscount = true, receipt }) {
@@ -387,17 +274,17 @@ function askDiscount(subtotal, current = 0) {
 }
 
 /* ---------------- Receipt ---------------- */
-function receiptHTML({ orders = [], method, paid, total, change, discount = 0, code, tableNo, date, status, cashier }) {
+function receiptHTML({ orders = [], method, paid, total, change, discount = 0, code, date, status, cashier }) {
   const s = DB.settings();
   const items = orders.flatMap(o => o.order_items || []);
   const sub = items.reduce((a, i) => a + i.qty * i.price, 0);
-  const tno = tableNo ?? orders[0]?.table_id;
+  const typeLabel = orders[0]?.order_type === 'dine_in' ? 'Makan Sini' : 'Bungkus';
   return `<div class="receipt">
     <div class="c big">${esc(s.store_name)}</div>
     ${s.address ? `<div class="c">${esc(s.address)}</div>` : ''}${s.phone ? `<div class="c">${esc(s.phone)}</div>` : ''}
     <hr>
     <div class="r"><span>${esc(code || orders.map(o => o.code).join(','))}</span><span>${fmtDate(date || new Date(), { month: '2-digit' })} ${fmtTime(date || new Date())}</span></div>
-    <div class="r"><span>${tno ? `Meja ${tno}` : 'Bungkus'}</span><span>Kasir: ${esc(cashier || Auth.user()?.name || '-')}</span></div>
+    <div class="r"><span>${typeLabel}</span><span>Kasir: ${esc(cashier || Auth.user()?.name || '-')}</span></div>
     <hr>
     ${items.map(i => `<div>${esc(i.name)}</div>${i.note ? `<div>&nbsp;&nbsp;* ${esc(i.note)}</div>` : ''}
       <div class="r"><span>&nbsp;&nbsp;${i.qty} x ${i.price.toLocaleString('id-ID')}</span><span>${(i.qty * i.price).toLocaleString('id-ID')}</span></div>`).join('')}

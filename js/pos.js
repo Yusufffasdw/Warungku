@@ -1,8 +1,8 @@
 /* ===========================================================
-   Kasir: jual langsung (bayar sekarang) ATAU tambah ke tagihan meja
+   Kasir: jual langsung (bayar sekarang)
    =========================================================== */
 const PagePOS = {
-  cat: 0, q: '', target: null, // target = table no (number) when adding to a table bill
+  cat: 0, q: '',
 
   get cart() { return Store.get('cart', null) || { items: [], orderType: 'take_away', customer: '' }; },
   saveCart(c) { Store.set('cart', c); },
@@ -10,8 +10,7 @@ const PagePOS = {
     const subtotal = c.items.reduce((a, i) => a + i.price * i.qty, 0);
     return { subtotal, total: subtotal, qty: c.items.reduce((a, i) => a + i.qty, 0) };
   },
-
-  startForTable(no) { this.target = no; const c = this.cart; c.orderType = 'dine_in'; this.saveCart(c); location.hash = '#/pos'; if (location.hash === '#/pos') render(); },
+  imgUrl(p) { return safeImageUrl(p.image_url); },
 
   async render() {
     const view = document.getElementById('view');
@@ -74,13 +73,23 @@ const PagePOS = {
       const left = DB.maxAddable(p.id, items);
       const sold = !p.available;
       const stockTxt = p.sold_out ? 'Ditandai habis' : p.remaining === null ? 'Tersedia' : `Sisa ${p.remaining}`;
-      return `<button class="pcard ${sold ? 'soldout' : ''} ${!sold && left <= 0 ? 'maxed' : ''}" data-p="${p.id}">
+      const img = this.imgUrl(p);
+      const bg = img ? ` style="background-image:url('${img.replace(/['"()\\\s<>]/g, ch => encodeURIComponent(ch))}')"` : '';
+      const toggle = p.remaining === null
+        ? (p.sold_out
+            ? `<span class="so-toggle" data-soldout title="Tandai tersedia lagi">Tersedia?</span>`
+            : `<span class="so-toggle" data-soldout title="Tandai habis">Habis?</span>`)
+        : '';
+      return `<button class="pcard ${img ? 'has-img' : ''} ${sold ? 'soldout' : ''} ${!sold && left <= 0 ? 'maxed' : ''}" data-p="${p.id}"${bg}>
+        <span class="p-media">${esc(p.emoji || '🍽️')}</span>
+        <span class="p-shade"></span>
         ${inCart[p.id] ? `<span class="p-qty">${inCart[p.id]}</span>` : ''}
-        <div class="p-emoji">${esc(p.emoji)}</div>
-        <div class="p-name">${esc(p.name)}</div>
-        <div class="p-price num">${rp(p.price)}</div>
-        <div class="p-stock ${p.low ? 'low' : ''}">${stockTxt}
-          ${p.remaining === null ? `<span class="so-toggle" data-soldout title="Tandai habis / tersedia">${p.sold_out ? 'Tersedia?' : 'Habis?'}</span>` : ''}</div>
+        ${sold ? `<span class="p-flag">HABIS</span>` : ''}
+        ${toggle}
+        <span class="p-caption">
+          <span class="p-name">${esc(p.name)}</span>
+          <span class="p-line"><b class="p-price num">${rp(p.price)}</b><span class="p-stock ${p.low ? 'low' : ''}">${stockTxt}</span></span>
+        </span>
       </button>`;
     }).join('') : `<div class="empty" style="grid-column:1/-1"><div class="em">🔍</div><b>Menu tidak ditemukan</b></div>`;
   },
@@ -124,18 +133,16 @@ const PagePOS = {
   renderCart() {
     const el = document.getElementById('cart'); if (!el) return;
     const c = this.cart; const t = this.totals(c);
-    const forTable = this.target;
     el.innerHTML = `
       <div class="cart-head">
         <div class="sheet-handle"></div>
         <div class="row between">
-          <b style="font-size:17px">${forTable ? `Tambah ke Meja ${forTable}` : 'Pesanan'} <span class="muted num" style="font-weight:600">· ${t.qty} pcs</span></b>
+          <b style="font-size:17px">Pesanan <span class="muted num" style="font-weight:600">· ${t.qty} pcs</span></b>
           <div class="row" style="gap:6px">
             ${c.items.length ? `<button class="btn btn-ghost btn-sm" data-a="clear" style="color:var(--danger)">${icon('trash')} Kosongkan</button>` : ''}
             <button class="icon-btn sm sheet-close" data-a="close" aria-label="Tutup keranjang">${icon('down')}</button>
           </div>
         </div>
-        ${forTable ? `<div class="target-pill">${icon('table')} Masuk ke tagihan Meja ${forTable} · bayar nanti <button class="btn btn-ghost btn-sm" data-a="untarget">Batal</button></div>` : `
         <div class="row">
           <div class="seg">
             <button class="${c.orderType === 'take_away' ? 'active' : ''}" data-ot="take_away">Bungkus</button>
@@ -143,7 +150,6 @@ const PagePOS = {
           </div>
           <input class="input grow" style="min-height:42px" data-a="cust" placeholder="Nama pelanggan" value="${esc(c.customer)}" maxlength="40">
         </div>
-        ${c.orderType === 'dine_in' ? `<div class="row wrap" style="gap:6px"><span class="muted" style="font-size:13px">Pilih meja (bayar nanti):</span>${DB.c.tables.filter(x => x.active).map(x => `<button class="chip" data-tbl="${x.id}">Meja ${x.id}</button>`).join('')}</div>` : ''}`}
       </div>
       <div class="cart-list">
         ${c.items.length ? c.items.map(i => `
@@ -163,24 +169,19 @@ const PagePOS = {
       <div class="cart-foot">
         <div class="sumrow total"><span>Total</span><b class="num">${rp(t.total)}</b></div>
         <div class="cart-actions">
-          <button class="btn" data-a="hold" ${c.items.length && !forTable ? '' : 'disabled'} title="Tunda pesanan" aria-label="Tunda pesanan">${icon('pause')}<span class="hide-md">Tunda</span></button>
-          ${forTable
-            ? `<button class="btn btn-primary btn-lg pay-btn" data-a="send" ${c.items.length ? '' : 'disabled'} style="grid-column:2/4"><span>Kirim ke Meja ${forTable}</span><b class="num">${rp(t.total)}</b></button>`
-            : `<button class="btn btn-primary btn-lg pay-btn" data-a="pay" ${c.items.length ? '' : 'disabled'} style="grid-column:2/4"><span>Bayar Sekarang</span><b class="num">${rp(t.total)}</b></button>`}
+          <button class="btn" data-a="hold" ${c.items.length ? '' : 'disabled'} title="Tunda pesanan" aria-label="Tunda pesanan">${icon('pause')}<span class="hide-md">Tunda</span></button>
+          <button class="btn btn-primary btn-lg pay-btn" data-a="pay" ${c.items.length ? '' : 'disabled'} style="grid-column:2/4"><span>Bayar Sekarang</span><b class="num">${rp(t.total)}</b></button>
         </div>
       </div>`;
     el.querySelectorAll('[data-ot]').forEach(b => b.onclick = () => { const x = this.cart; x.orderType = b.dataset.ot; this.saveCart(x); this.renderCart(); });
-    el.querySelectorAll('[data-tbl]').forEach(b => b.onclick = () => { this.target = Number(b.dataset.tbl); this.renderCart(); });
     const cust = el.querySelector('[data-a=cust]');
     if (cust) cust.onchange = () => { const x = this.cart; x.customer = cust.value.trim(); this.saveCart(x); };
     el.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { const i = this.cart.items.find(x => x.key === b.dataset.inc); i && this.setQty(i.key, i.qty + 1); });
     el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const i = this.cart.items.find(x => x.key === b.dataset.dec); i && this.setQty(i.key, i.qty - 1); });
     el.querySelectorAll('[data-note]').forEach(b => b.onclick = () => this.editNote(b.dataset.note));
     el.querySelector('[data-a=close]').onclick = () => this.sheet(false);
-    el.querySelector('[data-a=untarget]')?.addEventListener('click', () => { this.target = null; this.renderCart(); });
     el.querySelector('[data-a=hold]').onclick = () => this.hold();
     el.querySelector('[data-a=pay]')?.addEventListener('click', () => this.pay());
-    el.querySelector('[data-a=send]')?.addEventListener('click', e => this.sendToTable(e.currentTarget));
     el.querySelector('[data-a=clear]')?.addEventListener('click', async () => {
       if (await confirmDialog({ title: 'Kosongkan pesanan?', message: 'Semua item di keranjang akan dihapus.', okText: 'Kosongkan', danger: true })) this.reset();
     });
@@ -189,22 +190,8 @@ const PagePOS = {
     const hn = document.getElementById('held-n');
     if (hn) { const n = DB.held().length; hn.textContent = n || ''; hn.classList.toggle('hidden', !n); }
   },
-  reset() { Store.remove('cart'); this.target = null; this.renderCart(); this.renderGrid(); this.sheet(false); },
+  reset() { Store.remove('cart'); this.renderCart(); this.renderGrid(); this.sheet(false); },
   payload() { return this.cart.items.map(i => ({ product_id: i.productId, qty: i.qty, note: i.note || '' })); },
-
-  async sendToTable(btn) {
-    const c = this.cart; if (!c.items.length) return;
-    btn.disabled = true;
-    try {
-      const r = await DB.staffOrder(this.target, c.customer || 'Kasir', 'dine_in', this.payload());
-      toast(`Pesanan ${r.order_code} masuk ke Meja ${this.target}`);
-      const no = this.target;
-      this.reset(); await DB.reloadStock();
-      location.hash = '#/tables';
-      if (location.hash === '#/tables') render();
-      void no;
-    } catch (e) { toast(e.message, 'error'); btn.disabled = false; await DB.reloadStock().catch(() => {}); this.renderGrid(); }
-  },
 
   pay() {
     const c = this.cart; if (!c.items.length) return;
@@ -212,7 +199,7 @@ const PagePOS = {
     const snapshot = c.items.map(i => ({ name: i.name, qty: i.qty, price: i.price, note: i.note }));
     payDialog({
       total: t.total, title: 'Pembayaran',
-      receipt: { orders: [{ table_id: null, order_items: snapshot }] },
+      receipt: { orders: [{ order_type: c.orderType, order_items: snapshot }] },
       onPay: async (method, paid, disc) => {
         const r = await DB.posSale(this.payload(), c.orderType, method, paid, disc, c.customer);
         this.reset(); await DB.reloadStock(); this.renderGrid();
