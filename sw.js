@@ -1,7 +1,7 @@
 /* Lamongan Barokah — Service Worker
    - App shell: stale-while-revalidate (UI keeps loading offline)
    - Supabase API (other origin): NEVER cached, always live data */
-const VERSION = 'wk-pos-v2.1.1';
+const VERSION = 'wk-pos-v2.1.4';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './vendor/supabase.js',

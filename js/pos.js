@@ -72,7 +72,7 @@ const PagePOS = {
     grid.innerHTML = list.length ? list.map(p => {
       const left = DB.maxAddable(p.id, items);
       const sold = !p.available;
-      const stockTxt = p.sold_out ? 'Ditandai habis' : p.remaining === null ? 'Tersedia' : `Sisa ${p.remaining}`;
+      const stockTxt = p.sold_out ? 'Habis' : p.remaining === null ? 'Tersedia' : `Sisa ${p.remaining}`;
       const img = this.imgUrl(p);
       const bg = img ? ` style="background-image:url('${img.replace(/['"()\\\s<>]/g, ch => encodeURIComponent(ch))}')"` : '';
       const toggle = p.remaining === null
@@ -187,6 +187,7 @@ const PagePOS = {
     });
     const bar = document.getElementById('cart-bar');
     if (bar) { bar.innerHTML = `<span>${icon('cart')} ${t.qty} item</span><span class="num">${rp(t.total)} ${icon('up')}</span>`; bar.classList.toggle('hidden', t.qty === 0); }
+    document.querySelector('.catalog')?.classList.toggle('has-cart', t.qty > 0);
     const hn = document.getElementById('held-n');
     if (hn) { const n = DB.held().length; hn.textContent = n || ''; hn.classList.toggle('hidden', !n); }
   },
