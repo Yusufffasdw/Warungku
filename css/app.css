@@ -260,7 +260,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
   position: absolute; inset: 0; z-index: 0;
   display: grid; place-items: center;
   font-size: clamp(42px, 8vw, 64px); line-height: 1;
-  background: linear-gradient(150deg, #fb923c 0%, #ea580c 60%, #9a3412 100%);
+  background: linear-gradient(150deg, var(--surface-2) 0%, var(--surface-3) 65%, var(--border) 100%);
 }
 .pcard.has-img .p-media { display: none; }
 .pcard .p-shade {
