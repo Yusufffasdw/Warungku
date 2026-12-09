@@ -310,7 +310,6 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pcard:hover { border-color: var(--primary); box-shadow: var(--shadow); }
 .pcard:active { transform: scale(.97); }
 .pcard.soldout { opacity: .5; }
-.pcard.soldout .so-toggle { color: var(--success); background: rgba(10,12,18,.72); }
 .pcard.maxed { opacity: .55; }
 
 .cart { background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }

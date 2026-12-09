@@ -77,8 +77,8 @@ const PagePOS = {
       const bg = img ? ` style="background-image:url('${img.replace(/['"()\\\s<>]/g, ch => encodeURIComponent(ch))}')"` : '';
       const toggle = p.remaining === null
         ? (p.sold_out
-            ? `<span class="so-toggle" data-soldout title="Tandai tersedia lagi">Tersedia?</span>`
-            : `<span class="so-toggle" data-soldout title="Tandai habis">Habis?</span>`)
+            ? `<span class="so-toggle" data-soldout title="Tandai tersedia lagi" aria-label="Tandai tersedia lagi">${icon('check')}</span>`
+            : `<span class="so-toggle" data-soldout title="Tandai habis" aria-label="Tandai habis">${icon('ban')}</span>`)
         : '';
       return `<button class="pcard ${img ? 'has-img' : ''} ${sold ? 'soldout' : ''} ${!sold && left <= 0 ? 'maxed' : ''}" data-p="${p.id}"${bg}>
         <span class="p-media">${esc(p.emoji || '🍽️')}</span>
