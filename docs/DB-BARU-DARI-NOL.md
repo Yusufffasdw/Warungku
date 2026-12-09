@@ -117,6 +117,50 @@ create policy "profiles staf bisa melihat" on public.profiles
    Profil yang belum aktif sekarang menampilkan layar *"Akun belum aktif"*
    alih-alih kembali diam-diam ke form login.
 
+### Patch lanjutan (skema versi awal — jalankan sekali di SQL Editor)
+
+Dua perbaikan kontrak ditemukan setelah skema pertama terpasang. File
+`01-skema.sql` di repo sudah memuat keduanya; untuk database yang sudah
+terpasang dari file versi lama, jalankan patch berikut:
+
+1. **`shop_info` harus mengembalikan objek JSON, bukan tabel.** Versi
+   `RETURNS TABLE` membuat PostgREST mengembalikan array, sehingga halaman
+   pelanggan selalu menampilkan “QR tidak valid”. Perbaikan (return type
+   berubah, jadi harus DROP dulu):
+
+```sql
+drop function if exists public.shop_info(text);
+create function public.shop_info(p_token text)
+returns jsonb language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_row record;
+begin
+  select s.store_name, s.address, s.phone, s.qr_open, t.id as table_no
+    into v_row
+    from public.settings s
+    left join public.tables t on t.qr_token = p_token and t.active
+   where s.id = 1;
+  return jsonb_build_object(
+    'store_name', v_row.store_name,
+    'address', v_row.address,
+    'phone', v_row.phone,
+    'qr_open', coalesce(v_row.qr_open, false),
+    'table_no', v_row.table_no
+  );
+end;
+$$;
+revoke all on function public.shop_info(text) from public;
+grant execute on function public.shop_info(text) to anon, authenticated;
+```
+
+2. **`owner_create_staff` membuat baris `auth.identities`** (aman, dibungkus
+   exception guard) agar user hasil RPC bisa login di GoTrue versi baru.
+   Salin definisi fungsi `owner_create_staff` terbaru dari
+   `supabase/db-baru/01-skema.sql` lalu jalankan (signature sama,
+   `CREATE OR REPLACE` biasa). Terapkan sebelum memakai fitur
+   Pengaturan → Tambah Akun Staf untuk pertama kali.
+
 ## Catatan
 
 - **Jangan hapus** project lama clone-mu sampai DB baru terverifikasi — app yang
